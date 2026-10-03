@@ -14,6 +14,7 @@ val processingVersion = "4.5.3"
 val joglVersion = "2.6.0"
 
 dependencies {
+    implementation("org.bytedeco:javacv-platform:1.5.14")
     implementation("org.processing:core:$processingVersion")
 
     runtimeOnly("org.jogamp.jogl:jogl:$joglVersion:natives-linux-amd64")
