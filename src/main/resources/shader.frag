@@ -5,21 +5,20 @@ precision mediump float;
 uniform vec2 resolution;
 uniform sampler2D original;
 uniform sampler2D previous;
+uniform int frame;
 
 void main() {
     vec2 uv = gl_FragCoord.xy / resolution;
     vec4 originalColor = texture2D(original, uv);
     vec4 previousColor = texture2D(previous, uv);
 
-    float direction;
+    float directionR = originalColor.r < 0.5 ? -1.0 : 1.0;
+    float directionG = originalColor.g < 0.5 ? -2.0 : 2.0;
+    float directionB = originalColor.b < 0.5 ? -3.0 : 3.0;
 
-    if (originalColor.r < 0.5) {
-        direction = -1.0;
-    } else {
-        direction = 1.0;
-    }
+    float newR = previousColor.r + directionR * (1f / 255f);
+    float newG = previousColor.g + directionG * (1f / 255f);
+    float newB = previousColor.b + directionB * (1f / 255f);
 
-    float newColor = previousColor.r + direction * (1f / 255f);
-
-    gl_FragColor = vec4(newColor, newColor, newColor, 1.0f);
+    gl_FragColor = vec4(newR, newG, newB, 1.0f);
 }

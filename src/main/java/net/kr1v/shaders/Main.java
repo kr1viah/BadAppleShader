@@ -156,6 +156,7 @@ public class Main extends PApplet {
 		shader.set("previous", previous);
 		shader.set("original", badApple);
 		shader.set("resolution", (float) width, (float) height);
+		shader.set("frame", frameCount);
 
 		current.beginDraw();
 		current.shader(shader);
