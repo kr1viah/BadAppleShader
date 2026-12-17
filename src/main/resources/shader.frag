@@ -1,9 +1,3 @@
-#version 430 core
-
-layout(std430, binding = 0) buffer ResultBuffer {
-    uint anyTrue; // Initialize to 0 on the CPU
-};
-
 #ifdef GL_ES
 precision highp float;
 #endif
@@ -28,10 +22,6 @@ void main() {
     }
 
     color[phase] = clamp(color[phase] + direction / 255.0, 0.0, 1.0);
-
-    if (color[phase] == 1.0 || color[phase] == 0.0) {
-        atomicOr(anyTrue, 1u);
-    }
 
     gl_FragColor = vec4(color, 1.0);
 }

@@ -12,6 +12,7 @@ import org.bytedeco.opencv.opencv_core.Mat;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
+import java.util.Arrays;
 
 public class Main extends PApplet {
 	PShader shader;
@@ -178,20 +179,15 @@ public class Main extends PApplet {
 
 		current.loadPixels();
 
-		boolean reachedEnd = false;
-
-		for (int pixel : current.pixels) {
+		boolean reachedEnd = Arrays.stream(current.pixels).parallel().anyMatch(pixel -> {
 			int value = switch (phase) {
 				case 0 -> (pixel >> 16) & 0xFF;
 				case 1 -> (pixel >> 8) & 0xFF;
 				default -> pixel & 0xFF;
 			};
 
-			if (value == 0x00 || value == 0xFF) {
-				reachedEnd = true;
-				break;
-			}
-		}
+			return value == 0x00 || value == 0xFF;
+		});
 
 		prevPhase = phase;
 
