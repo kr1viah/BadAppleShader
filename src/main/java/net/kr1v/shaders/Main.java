@@ -9,9 +9,15 @@ import processing.opengl.PShader;
 import org.bytedeco.ffmpeg.global.avutil;
 import org.bytedeco.opencv.opencv_core.Mat;
 
+import javax.imageio.ImageIO;
+import java.awt.*;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 
 public class Main extends PApplet {
@@ -69,6 +75,19 @@ public class Main extends PApplet {
 
 			recorder.record(converter.convert(previousMat));
 		} catch (FFmpegFrameRecorder.Exception e) {
+			throw new RuntimeException(e);
+		}
+	}
+
+	private void outputThumbnail(int[] pixels) {
+		try {
+			Path path = Path.of("./thumbnail.png");
+			BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+			image.setRGB(0, 0, width, height, pixels, 0, width);
+
+			Files.deleteIfExists(path);
+			ImageIO.write(image, "png", path.toFile());
+		} catch (IOException e) {
 			throw new RuntimeException(e);
 		}
 	}
@@ -196,6 +215,8 @@ public class Main extends PApplet {
 		}
 
 		setFramePixels(current.pixels);
+
+		if (frameCount == 245) outputThumbnail(current.pixels);
 
 		//swap
 		PGraphics temp = previous;
