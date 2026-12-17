@@ -1,24 +1,37 @@
+#version 430 core
+
+layout(std430, binding = 0) buffer ResultBuffer {
+    uint anyTrue; // Initialize to 0 on the CPU
+};
+
 #ifdef GL_ES
-precision mediump float;
+precision highp float;
 #endif
 
 uniform vec2 resolution;
 uniform sampler2D original;
 uniform sampler2D previous;
-uniform int frame;
+uniform int phase;
+uniform int prevPhase;
 
 void main() {
     vec2 uv = gl_FragCoord.xy / resolution;
     vec4 originalColor = texture2D(original, uv);
     vec4 previousColor = texture2D(previous, uv);
 
-    float directionR = originalColor.r < 0.5 ? -1.0 : 1.0;
-    float directionG = originalColor.g < 0.5 ? -2.0 : 2.0;
-    float directionB = originalColor.b < 0.5 ? -3.0 : 3.0;
+    vec3 color = previousColor.rgb;
 
-    float newR = previousColor.r + directionR * (1f / 255f);
-    float newG = previousColor.g + directionG * (1f / 255f);
-    float newB = previousColor.b + directionB * (1f / 255f);
+    float direction = originalColor[phase] < 0.5 ? -1.0 : 1.0;
 
-    gl_FragColor = vec4(newR, newG, newB, 1.0f);
+    if (prevPhase != phase) {
+        color[phase] = 0.5;
+    }
+
+    color[phase] = clamp(color[phase] + direction / 255.0, 0.0, 1.0);
+
+    if (color[phase] == 1.0 || color[phase] == 0.0) {
+        atomicOr(anyTrue, 1u);
+    }
+
+    gl_FragColor = vec4(color, 1.0);
 }

@@ -1,5 +1,6 @@
 package net.kr1v.shaders;
 
+import org.bytedeco.ffmpeg.global.avcodec;
 import org.bytedeco.javacv.*;
 import processing.core.PApplet;
 import processing.core.PGraphics;
@@ -71,7 +72,7 @@ public class Main extends PApplet {
 		}
 	}
 
-	public static void main(String[] args) {
+	public static void main(String[] args) throws RuntimeException {
 		try {
 			// grabber
 			grabber = new FFmpegFrameGrabber("bad_apple.mp4");
@@ -91,6 +92,9 @@ public class Main extends PApplet {
 			recorder.setFrameRate(fps);
 			recorder.setAudioChannels(grabber.getAudioChannels());
 			recorder.setAudioBitrate(grabber.getAudioBitrate());
+			recorder.setVideoCodec(avcodec.AV_CODEC_ID_H264);
+			recorder.setVideoBitrate(1_000_000 * 100); // 100 Mbps
+			recorder.setVideoQuality(0);
 			recorder.start();
 
 			converter = new OpenCVFrameConverter.ToMat();
@@ -138,9 +142,14 @@ public class Main extends PApplet {
 		current = createGraphics(width, height, P2D);
 		previous = createGraphics(width, height, P2D);
 		badApple = createGraphics(width, height, P2D);
+
+		previous.beginDraw();
+		previous.background(0xFF888888);
+		previous.endDraw();
 	}
 
-	long lastNanos = System.nanoTime();
+	int phase = 0;
+	int prevPhase = 2;
 
 	@Override
 	public void draw() {
@@ -148,7 +157,6 @@ public class Main extends PApplet {
 			exit();
 			return;
 		}
-		lastNanos = System.nanoTime();
 
 		badApple.loadPixels();
 		System.arraycopy(dst, 0, badApple.pixels, 0, dst.length);
@@ -157,6 +165,8 @@ public class Main extends PApplet {
 		shader.set("original", badApple);
 		shader.set("resolution", (float) width, (float) height);
 		shader.set("frame", frameCount);
+		shader.set("phase", phase);
+		shader.set("prevPhase", prevPhase);
 
 		current.beginDraw();
 		current.shader(shader);
@@ -167,6 +177,28 @@ public class Main extends PApplet {
 		image(current, 0, 0);
 
 		current.loadPixels();
+
+		boolean reachedEnd = false;
+
+		for (int pixel : current.pixels) {
+			int value = switch (phase) {
+				case 0 -> (pixel >> 16) & 0xFF;
+				case 1 -> (pixel >> 8) & 0xFF;
+				default -> pixel & 0xFF;
+			};
+
+			if (value == 0x00 || value == 0xFF) {
+				reachedEnd = true;
+				break;
+			}
+		}
+
+		prevPhase = phase;
+
+		if (reachedEnd) {
+			phase = (phase + 1) % 3;
+		}
+
 		setFramePixels(current.pixels);
 
 		//swap
