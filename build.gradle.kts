@@ -29,6 +29,24 @@ application {
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of(25)
     }
+}
+
+// i dont like gradle very much
+val profiling = gradle.startParameter.taskNames.any {
+    it == "profile" || it.endsWith(":profile")
+}
+
+tasks.named<JavaExec>("run") {
+    if (profiling) {
+        jvmArgs("-XX:StartFlightRecording=filename=build/profile.jfr,duration=420s")
+    }
+}
+
+tasks.register("profile") {
+    group = "application"
+    description = "Run with JFR"
+
+    dependsOn("run")
 }

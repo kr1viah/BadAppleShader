@@ -68,11 +68,7 @@ public class Main extends PApplet {
 					}
 
 					if (MODE == EXPORT) {
-						for (var sample : frame.samples) {
-							if (sample != null) {
-								recorder.recordSamples(sample);
-							}
-						}
+						recorder.recordSamples(frame.sampleRate, frame.audioChannels, frame.samples);
 					}
 				}
 			}
@@ -85,11 +81,8 @@ public class Main extends PApplet {
 		if (audioLine == null || frame.samples == null) return;
 
 		ShortBuffer samples = (ShortBuffer) frame.samples[0];
-
 		ByteBuffer pcm = ByteBuffer.allocate(samples.remaining() * Short.BYTES).order(ByteOrder.nativeOrder());
-
 		pcm.asShortBuffer().put(samples.duplicate());
-
 		audioLine.write(pcm.array(), 0, pcm.capacity());
 	}
 
