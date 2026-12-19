@@ -43,12 +43,12 @@ public class Main extends PApplet {
 
 	static final int PLAYBACK = 0;
 	static final int EXPORT = 1;
-	static final int MODE = Util.blackBox(EXPORT);
+	static final int MODE = Util.blackBox(PLAYBACK);
 
 	static boolean fillNextFramePixels() {
 		try {
 			while (true) {
-				var frame = grabber.grab();
+				Frame frame = GrabberThread.INSTANCE.nextFrame();
 				if (frame == null) {
 					return false;
 				}
@@ -76,7 +76,7 @@ public class Main extends PApplet {
 					}
 				}
 			}
-		} catch (FFmpegFrameGrabber.Exception | FFmpegFrameRecorder.Exception e) {
+		} catch (FFmpegFrameRecorder.Exception e) {
 			throw new RuntimeException(e);
 		}
 	}
@@ -148,6 +148,8 @@ public class Main extends PApplet {
 			dst = new int[originalWidth * originalHeight];
 			fps = grabber.getFrameRate();
 			frames = grabber.getLengthInVideoFrames();
+
+			GrabberThread.INSTANCE.start();
 
 			// recorder
 			if (MODE == EXPORT) {
