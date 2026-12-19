@@ -10,7 +10,7 @@ import org.bytedeco.ffmpeg.global.avutil;
 import org.bytedeco.opencv.opencv_core.Mat;
 
 import javax.imageio.ImageIO;
-import java.awt.*;
+import javax.sound.sampled.SourceDataLine;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -18,23 +18,32 @@ import java.nio.ByteOrder;
 import java.nio.IntBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioSystem;
+import javax.sound.sampled.LineUnavailableException;
+import java.nio.ShortBuffer;
+import org.bytedeco.javacv.FrameGrabber;
 
 public class Main extends PApplet {
 	PShader shader;
 	PGraphics previous;
 	PGraphics current;
-	PGraphics badApple;
+	PGraphics original;
 
 	static OpenCVFrameConverter.ToMat converter;
 	static FFmpegFrameRecorder recorder;
 	static FFmpegFrameGrabber grabber;
+	static SourceDataLine audioLine;
 	static double fps;
 	static int originalWidth;
 	static int originalHeight;
 	static Mat previousMat;
 	static int[] dst;
 	static int frames;
+
+	static final int PLAYBACK = 0;
+	static final int EXPORT = 1;
+	static final int MODE = Util.blackBox(EXPORT);
 
 	static boolean fillNextFramePixels() {
 		try {
@@ -54,9 +63,15 @@ public class Main extends PApplet {
 					src.get(dst);
 					return true;
 				} else if (frame.samples != null) {
-					for (var sample : frame.samples) {
-						if (sample != null) {
-							recorder.recordSamples(sample);
+					if (MODE == PLAYBACK) {
+						playSamples(frame);
+					}
+
+					if (MODE == EXPORT) {
+						for (var sample : frame.samples) {
+							if (sample != null) {
+								recorder.recordSamples(sample);
+							}
 						}
 					}
 				}
@@ -64,6 +79,18 @@ public class Main extends PApplet {
 		} catch (FFmpegFrameGrabber.Exception | FFmpegFrameRecorder.Exception e) {
 			throw new RuntimeException(e);
 		}
+	}
+
+	static void playSamples(Frame frame) {
+		if (audioLine == null || frame.samples == null) return;
+
+		ShortBuffer samples = (ShortBuffer) frame.samples[0];
+
+		ByteBuffer pcm = ByteBuffer.allocate(samples.remaining() * Short.BYTES).order(ByteOrder.nativeOrder());
+
+		pcm.asShortBuffer().put(samples.duplicate());
+
+		audioLine.write(pcm.array(), 0, pcm.capacity());
 	}
 
 	static void setFramePixels(int[] pixels) {
@@ -97,7 +124,24 @@ public class Main extends PApplet {
 			// grabber
 			grabber = new FFmpegFrameGrabber("bad_apple.mp4");
 			grabber.setPixelFormat(avutil.AV_PIX_FMT_BGRA);
+			grabber.setSampleMode(FrameGrabber.SampleMode.SHORT);
 			grabber.start();
+
+			if (MODE == PLAYBACK) {
+				if (grabber.getAudioChannels() > 0) {
+					AudioFormat format = new AudioFormat(
+							grabber.getSampleRate(),
+							16,
+							grabber.getAudioChannels(),
+							true,
+							ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN
+					);
+
+					audioLine = AudioSystem.getSourceDataLine(format);
+					audioLine.open(format);
+					audioLine.start();
+				}
+			}
 
 			originalWidth = grabber.getImageWidth();
 			originalHeight = grabber.getImageHeight();
@@ -106,16 +150,18 @@ public class Main extends PApplet {
 			frames = grabber.getLengthInVideoFrames();
 
 			// recorder
-			recorder = new FFmpegFrameRecorder("bad_apple_better.mp4", originalWidth, originalHeight);
+			if (MODE == EXPORT) {
+				recorder = new FFmpegFrameRecorder("bad_apple_better.mp4", originalWidth, originalHeight);
 
-			recorder.setFormat("mp4");
-			recorder.setFrameRate(fps);
-			recorder.setAudioChannels(grabber.getAudioChannels());
-			recorder.setAudioBitrate(grabber.getAudioBitrate());
-			recorder.setVideoCodec(avcodec.AV_CODEC_ID_H264);
-			recorder.setVideoBitrate(1_000_000 * 100); // 100 Mbps
-			recorder.setVideoQuality(0);
-			recorder.start();
+				recorder.setFormat("mp4");
+				recorder.setFrameRate(fps);
+				recorder.setAudioChannels(grabber.getAudioChannels());
+				recorder.setAudioBitrate(grabber.getAudioBitrate());
+				recorder.setVideoCodec(avcodec.AV_CODEC_ID_H264);
+				recorder.setVideoBitrate(1_000_000 * 100); // 100 Mbps
+				recorder.setVideoQuality(0);
+				recorder.start();
+			}
 
 			converter = new OpenCVFrameConverter.ToMat();
 
@@ -138,11 +184,20 @@ public class Main extends PApplet {
 			println("Average FPS: " + fps);
 			println("Frames: " + totalFrames);
 
-			recorder.close();
-			recorder.stop();
+			if (recorder != null) {
+				recorder.close();
+				recorder.stop();
+			}
+
 			grabber.stop();
 			converter.close();
-		} catch (FrameGrabber.Exception | FrameRecorder.Exception | InterruptedException e) {
+
+			if (audioLine != null) {
+				audioLine.drain();
+				audioLine.stop();
+				audioLine.close();
+			}
+		} catch (FrameGrabber.Exception | FrameRecorder.Exception | InterruptedException | LineUnavailableException e) {
 			throw new RuntimeException(e);
 		}
 	}
@@ -155,21 +210,20 @@ public class Main extends PApplet {
 
 	@Override
 	public void setup() {
-//		frameRate((float) fps);
-		frameRate(1000f);
+		if (MODE == EXPORT) {
+			frameRate(1000f);
+		} else {
+			frameRate((float) grabber.getVideoFrameRate());
+		}
 
 		shader = loadShader("shader.frag");
 		current = createGraphics(width, height, P2D);
 		previous = createGraphics(width, height, P2D);
-		badApple = createGraphics(width, height, P2D);
+		original = createGraphics(width, height, P2D);
 
 		previous.beginDraw();
-		previous.background(0xFF888888);
 		previous.endDraw();
 	}
-
-	int phase = 0;
-	int prevPhase = 2;
 
 	@Override
 	public void draw() {
@@ -178,15 +232,13 @@ public class Main extends PApplet {
 			return;
 		}
 
-		badApple.loadPixels();
-		System.arraycopy(dst, 0, badApple.pixels, 0, dst.length);
-		badApple.updatePixels();
+		original.loadPixels();
+		System.arraycopy(dst, 0, original.pixels, 0, dst.length);
+		original.updatePixels();
 		shader.set("previous", previous);
-		shader.set("original", badApple);
+		shader.set("original", original);
 		shader.set("resolution", (float) width, (float) height);
 		shader.set("frame", frameCount);
-		shader.set("phase", phase);
-		shader.set("prevPhase", prevPhase);
 
 		current.beginDraw();
 		current.shader(shader);
@@ -198,25 +250,11 @@ public class Main extends PApplet {
 
 		current.loadPixels();
 
-		boolean reachedEnd = Arrays.stream(current.pixels).parallel().anyMatch(pixel -> {
-			int value = switch (phase) {
-				case 0 -> (pixel >> 16) & 0xFF;
-				case 1 -> (pixel >> 8) & 0xFF;
-				default -> pixel & 0xFF;
-			};
+		if (MODE == EXPORT) {
+			setFramePixels(current.pixels);
 
-			return value == 0x00 || value == 0xFF;
-		});
-
-		prevPhase = phase;
-
-		if (reachedEnd) {
-			phase = (phase + 1) % 3;
+			if (frameCount == 245) outputThumbnail(current.pixels);
 		}
-
-		setFramePixels(current.pixels);
-
-		if (frameCount == 245) outputThumbnail(current.pixels);
 
 		//swap
 		PGraphics temp = previous;

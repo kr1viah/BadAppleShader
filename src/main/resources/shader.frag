@@ -13,15 +13,13 @@ void main() {
     vec4 originalColor = texture2D(original, uv);
     vec4 previousColor = texture2D(previous, uv);
 
-    vec3 color = previousColor.rgb;
+    float directionR = originalColor.r < 0.5 ? -1.0 : 1.0;
+    float directionG = originalColor.g < 0.5 ? -1.0 : 1.0;
+    float directionB = originalColor.b < 0.5 ? -1.0 : 1.0;
 
-    float direction = originalColor[phase] < 0.5 ? -1.0 : 1.0;
+    float newR = previousColor.r + directionR * (1f / 255f);
+    float newG = previousColor.g + directionG * (1f / 255f);
+    float newB = previousColor.b + directionB * (1f / 255f);
 
-    if (prevPhase != phase) {
-        color[phase] = 0.5;
-    }
-
-    color[phase] = clamp(color[phase] + direction / 255.0, 0.0, 1.0);
-
-    gl_FragColor = vec4(color, 1.0);
+    gl_FragColor = vec4(newR, newG, newB, 1.0f);
 }
