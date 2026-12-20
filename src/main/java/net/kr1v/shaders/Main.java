@@ -16,16 +16,20 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.IntBuffer;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.*;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.LineUnavailableException;
-import java.nio.ShortBuffer;
+import java.util.concurrent.atomic.AtomicReference;
+
 import org.bytedeco.javacv.FrameGrabber;
 
 public class Main extends PApplet {
-	PShader shader;
+	public static final Path SHADER_PATH = Path.of("./src/main/resources/shader.frag");
+	public static Main INSTANCE;
+	public long startTime;
+
+	AtomicReference<PShader> shader = new AtomicReference<>(null);
 	PGraphics previous;
 	PGraphics current;
 	PGraphics original;
@@ -34,6 +38,7 @@ public class Main extends PApplet {
 	static FFmpegFrameRecorder recorder;
 	static FFmpegFrameGrabber grabber;
 	static SourceDataLine audioLine;
+	static AudioThread audioThread;
 	static double fps;
 	static int originalWidth;
 	static int originalHeight;
@@ -79,11 +84,7 @@ public class Main extends PApplet {
 
 	static void playSamples(Frame frame) {
 		if (audioLine == null || frame.samples == null) return;
-
-		ShortBuffer samples = (ShortBuffer) frame.samples[0];
-		ByteBuffer pcm = ByteBuffer.allocate(samples.remaining() * Short.BYTES).order(ByteOrder.nativeOrder());
-		pcm.asShortBuffer().put(samples.duplicate());
-		audioLine.write(pcm.array(), 0, pcm.capacity());
+		audioThread.submit(frame);
 	}
 
 	static void setFramePixels(int[] pixels) {
@@ -112,8 +113,13 @@ public class Main extends PApplet {
 		}
 	}
 
-	public static void main(String[] args) throws RuntimeException {
+	 public static void main(String[] args) throws RuntimeException {
+		Thread.currentThread().setName("Main Thread");
 		try {
+			// watcher
+			ShaderThread shaderThread = new ShaderThread();
+			shaderThread.start();
+
 			// grabber
 			grabber = new FFmpegFrameGrabber("bad_apple.mp4");
 			grabber.setPixelFormat(avutil.AV_PIX_FMT_BGRA);
@@ -133,6 +139,9 @@ public class Main extends PApplet {
 					audioLine = AudioSystem.getSourceDataLine(format);
 					audioLine.open(format);
 					audioLine.start();
+
+					audioThread = new AudioThread(audioLine);
+					audioThread.start();
 				}
 			}
 
@@ -142,7 +151,6 @@ public class Main extends PApplet {
 			fps = grabber.getFrameRate();
 			frames = grabber.getLengthInVideoFrames();
 
-			GrabberThread.INSTANCE.start();
 
 			// recorder
 			if (MODE == EXPORT) {
@@ -160,8 +168,11 @@ public class Main extends PApplet {
 
 			converter = new OpenCVFrameConverter.ToMat();
 
-			long start = System.nanoTime();
 			Main sketch = new Main();
+			sketch.startTime = System.nanoTime();
+			INSTANCE = sketch;
+
+			GrabberThread.INSTANCE.start();
 			PApplet.runSketch(new String[] {"Main"}, sketch);
 
 			while (!sketch.finished) {
@@ -171,7 +182,7 @@ public class Main extends PApplet {
 
 			long end = System.nanoTime();
 
-			double totalSeconds = (end - start) / 1_000_000_000.0;
+			double totalSeconds = (end - sketch.startTime) / 1_000_000_000.0;
 			double totalFrames = grabber.getLengthInVideoFrames();
 			double fps = totalFrames / totalSeconds;
 
@@ -187,12 +198,16 @@ public class Main extends PApplet {
 			grabber.stop();
 			converter.close();
 
+			if (audioThread != null) {
+				audioThread.interrupt();
+			}
+
 			if (audioLine != null) {
 				audioLine.drain();
 				audioLine.stop();
 				audioLine.close();
 			}
-		} catch (FrameGrabber.Exception | FrameRecorder.Exception | InterruptedException | LineUnavailableException e) {
+		} catch (InterruptedException | LineUnavailableException | IOException e) {
 			throw new RuntimeException(e);
 		}
 	}
@@ -205,13 +220,14 @@ public class Main extends PApplet {
 
 	@Override
 	public void setup() {
+		Thread.currentThread().setName("Render Thread");
 		if (MODE == EXPORT) {
 			frameRate(1000f);
 		} else {
 			frameRate((float) grabber.getVideoFrameRate());
 		}
 
-		shader = loadShader("shader.frag");
+		shader.set(loadShader("shader.frag"));
 		current = createGraphics(width, height, P2D);
 		previous = createGraphics(width, height, P2D);
 		original = createGraphics(width, height, P2D);
@@ -220,23 +236,34 @@ public class Main extends PApplet {
 		previous.endDraw();
 	}
 
+	boolean firstFrame = true;
+
 	@Override
 	public void draw() {
 		if (!fillNextFramePixels()) {
+			println("Video done in", (System.nanoTime()-startTime) / 1_000_000_000.0, "seconds");
 			exit();
 			return;
+		}
+
+		if (firstFrame) {
+			println("First video frame at " + ((System.nanoTime()-startTime) / 1_000_000_000.0) + " seconds");
+			firstFrame = false;
 		}
 
 		original.loadPixels();
 		System.arraycopy(dst, 0, original.pixels, 0, dst.length);
 		original.updatePixels();
-		shader.set("previous", previous);
-		shader.set("original", original);
-		shader.set("resolution", (float) width, (float) height);
-		shader.set("frame", frameCount);
+		var shader1 = shader.updateAndGet(s -> {
+			s.set("previous", previous);
+			s.set("original", original);
+			s.set("resolution", (float) width, (float) height);
+			s.set("frame", frameCount);
+			return s;
+		});
 
 		current.beginDraw();
-		current.shader(shader);
+		current.shader(shader1);
 
 		current.rect(0, 0, current.width, current.height);
 		current.endDraw();
@@ -255,5 +282,9 @@ public class Main extends PApplet {
 		PGraphics temp = previous;
 		previous = current;
 		current = temp;
+	}
+
+	@Override
+	public void exitActual() {
 	}
 }

@@ -17,6 +17,7 @@ public class GrabberThread extends Thread {
 	@Override
 	public void run() {
 		try {
+			IO.println("Video parsing started at " + ((System.nanoTime()-Main.INSTANCE.startTime) / 1_000_000_000.0) + " seconds");
 			long start = System.nanoTime();
 			Frame frame;
 			while (true) {
@@ -28,7 +29,7 @@ public class GrabberThread extends Thread {
 			}
 			done = true;
 			long end = System.nanoTime();
-			System.out.println("Video parsed in " + ((end-start) / 1_000_000.0) + "ms");
+			IO.println("Video parsed in " + ((end-start) / 1_000_000.0) + "ms");
 		} catch (FFmpegFrameGrabber.Exception e) {
 			throw new RuntimeException(e);
 		}
