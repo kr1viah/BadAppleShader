@@ -20,7 +20,9 @@ import java.nio.file.*;
 import javax.sound.sampled.AudioFormat;
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.LineUnavailableException;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.locks.LockSupport;
 
 import org.bytedeco.javacv.FrameGrabber;
 
@@ -45,6 +47,7 @@ public class Main extends PApplet {
 	static Mat previousMat;
 	static int[] dst;
 	static int frames;
+	static long frameTimestamp;
 
 	static final int PLAYBACK = 0;
 	static final int EXPORT = 1;
@@ -59,6 +62,7 @@ public class Main extends PApplet {
 				}
 
 				if (frame.image != null) {
+					frameTimestamp = frame.timestamp;
 					previousMat = converter.convert(frame);
 
 					IntBuffer src = previousMat.<ByteBuffer>createBuffer()
@@ -68,10 +72,6 @@ public class Main extends PApplet {
 					src.get(dst);
 					return true;
 				} else if (frame.samples != null) {
-					if (MODE == PLAYBACK) {
-						playSamples(frame);
-					}
-
 					if (MODE == EXPORT) {
 						recorder.recordSamples(frame.sampleRate, frame.audioChannels, frame.samples);
 					}
@@ -80,11 +80,6 @@ public class Main extends PApplet {
 		} catch (FFmpegFrameRecorder.Exception e) {
 			throw new RuntimeException(e);
 		}
-	}
-
-	static void playSamples(Frame frame) {
-		if (audioLine == null || frame.samples == null) return;
-		audioThread.submit(frame);
 	}
 
 	static void setFramePixels(int[] pixels) {
@@ -199,13 +194,8 @@ public class Main extends PApplet {
 			converter.close();
 
 			if (audioThread != null) {
-				audioThread.interrupt();
-			}
-
-			if (audioLine != null) {
-				audioLine.drain();
-				audioLine.stop();
-				audioLine.close();
+				audioThread.inputDone = true;
+				audioThread.join();
 			}
 		} catch (InterruptedException | LineUnavailableException | IOException e) {
 			throw new RuntimeException(e);
@@ -224,7 +214,8 @@ public class Main extends PApplet {
 		if (MODE == EXPORT) {
 			frameRate(1000f);
 		} else {
-			frameRate((float) grabber.getVideoFrameRate());
+			frameRate(420f);
+//			frameRate((float) grabber.getVideoFrameRate());
 		}
 
 		shader.set(loadShader("shader.frag"));
@@ -237,6 +228,7 @@ public class Main extends PApplet {
 	}
 
 	boolean firstFrame = true;
+	static final CountDownLatch videoReady = new CountDownLatch(1);
 
 	@Override
 	public void draw() {
@@ -249,6 +241,13 @@ public class Main extends PApplet {
 		if (firstFrame) {
 			println("First video frame at " + ((System.nanoTime()-startTime) / 1_000_000_000.0) + " seconds");
 			firstFrame = false;
+			videoReady.countDown();
+		}
+
+		if (MODE == PLAYBACK && audioLine != null) {
+			while (audioLine.getMicrosecondPosition() < frameTimestamp) {
+				LockSupport.parkNanos(500_000);
+			}
 		}
 
 		original.loadPixels();

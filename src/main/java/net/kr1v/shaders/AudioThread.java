@@ -12,6 +12,7 @@ import java.util.concurrent.TimeUnit;
 public class AudioThread extends Thread {
 	private final SourceDataLine audioLine;
 	private final LinkedBlockingDeque<Frame> queue = new LinkedBlockingDeque<>();
+	public volatile boolean inputDone = false;
 
 	public AudioThread(SourceDataLine audioLine) {
 		super("Audio Thread");
@@ -22,8 +23,9 @@ public class AudioThread extends Thread {
 
 	@Override
 	public void run() {
-		while (audioLine.isOpen()) {
-			try {
+		try {
+			Main.videoReady.await();
+			while (!inputDone) {
 				Frame f = queue.poll(1, TimeUnit.SECONDS);
 				if (f == null) continue;
 
@@ -36,10 +38,13 @@ public class AudioThread extends Thread {
 				ByteBuffer pcm = ByteBuffer.allocate(samples.remaining() * Short.BYTES).order(ByteOrder.nativeOrder());
 				pcm.asShortBuffer().put(samples.duplicate());
 				audioLine.write(pcm.array(), 0, pcm.capacity());
-			} catch (InterruptedException _) {
 			}
+		} catch (InterruptedException _) {
+		} finally {
+			audioLine.stop();
+			audioLine.close();
+			IO.println("Audio done in " + ((System.nanoTime()-Main.INSTANCE.startTime) / 1_000_000_000.0) + " seconds");
 		}
-		IO.println("Audio done in " + ((System.nanoTime()-Main.INSTANCE.startTime) / 1_000_000_000.0) + " seconds");
 	}
 
 	boolean firstSubmitted = true;
@@ -49,6 +54,6 @@ public class AudioThread extends Thread {
 			IO.println("First audio frame received at " + ((System.nanoTime()-Main.INSTANCE.startTime) / 1_000_000_000.0) + " seconds");
 			firstSubmitted = false;
 		}
-		queue.add(frame.clone());
+		queue.add(frame);
 	}
 }

@@ -25,7 +25,14 @@ public class GrabberThread extends Thread {
 				if (frame == null) {
 					break;
 				}
-				BUFFER.add(frame.clone());
+
+				if (frame.samples != null && Main.MODE == Main.PLAYBACK) {
+					if (Main.audioThread != null) {
+						Main.audioThread.submit(frame.clone());
+					}
+				} else {
+					BUFFER.add(frame.clone());
+				}
 			}
 			done = true;
 			long end = System.nanoTime();
