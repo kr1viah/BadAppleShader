@@ -233,13 +233,11 @@ public class Main extends PApplet {
 	@Override
 	public void draw() {
 		if (!fillNextFramePixels()) {
-			println("Video done in", (System.nanoTime()-startTime) / 1_000_000_000.0, "seconds");
 			exit();
 			return;
 		}
 
 		if (firstFrame) {
-			println("First video frame at " + ((System.nanoTime()-startTime) / 1_000_000_000.0) + " seconds");
 			firstFrame = false;
 			videoReady.countDown();
 		}

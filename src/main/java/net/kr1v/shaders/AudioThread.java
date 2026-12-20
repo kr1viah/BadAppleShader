@@ -30,7 +30,6 @@ public class AudioThread extends Thread {
 				if (f == null) continue;
 
 				if (firstHandled) {
-					IO.println("First audio frame handled at " + ((System.nanoTime()-Main.INSTANCE.startTime) / 1_000_000_000.0) + " seconds");
 					firstHandled = false;
 				}
 
@@ -43,17 +42,10 @@ public class AudioThread extends Thread {
 		} finally {
 			audioLine.stop();
 			audioLine.close();
-			IO.println("Audio done in " + ((System.nanoTime()-Main.INSTANCE.startTime) / 1_000_000_000.0) + " seconds");
 		}
 	}
 
-	boolean firstSubmitted = true;
-
 	public void submit(Frame frame) {
-		if (firstSubmitted) {
-			IO.println("First audio frame received at " + ((System.nanoTime()-Main.INSTANCE.startTime) / 1_000_000_000.0) + " seconds");
-			firstSubmitted = false;
-		}
 		queue.add(frame);
 	}
 }
