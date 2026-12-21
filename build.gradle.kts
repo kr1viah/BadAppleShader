@@ -10,17 +10,19 @@ repositories {
     mavenCentral()
 }
 
-val processingVersion = "4.5.3"
+val processingVersion = "4.5.8"
 val joglVersion = "2.6.0"
 
 dependencies {
     implementation("org.bytedeco:javacv-platform:1.5.14")
     implementation("org.processing:core:$processingVersion")
 
-    runtimeOnly("org.jogamp.jogl:jogl:$joglVersion:natives-linux-amd64")
-    runtimeOnly("org.jogamp.jogl:nativewindow:$joglVersion:natives-linux-amd64")
-    runtimeOnly("org.jogamp.jogl:newt:$joglVersion:natives-linux-amd64")
-    runtimeOnly("org.jogamp.gluegen:gluegen-rt:$joglVersion:natives-linux-amd64")
+    implementation("org.jogamp.jogl:jogl-all:$joglVersion")
+    implementation("org.jogamp.jogl:jogl:$joglVersion:natives-linux-amd64")
+    implementation("org.jogamp.jogl:nativewindow:$joglVersion:natives-linux-amd64")
+    implementation("org.jogamp.jogl:newt:$joglVersion:natives-linux-amd64")
+    implementation("org.jogamp.gluegen:gluegen-rt:$joglVersion:natives-linux-amd64")
+    implementation("org.jogamp.gluegen:gluegen-rt:$joglVersion")
 }
 
 application {

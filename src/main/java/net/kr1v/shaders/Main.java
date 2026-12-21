@@ -1,9 +1,12 @@
 package net.kr1v.shaders;
 
+import com.jogamp.opengl.GLCapabilities;
 import org.bytedeco.ffmpeg.global.avcodec;
 import org.bytedeco.javacv.*;
 import processing.core.PApplet;
 import processing.core.PGraphics;
+import processing.core.PSurface;
+import processing.opengl.PGL;
 import processing.opengl.PShader;
 
 import org.bytedeco.ffmpeg.global.avutil;
@@ -25,6 +28,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.LockSupport;
 
 import org.bytedeco.javacv.FrameGrabber;
+import processing.opengl.PSurfaceJOGL;
 
 public class Main extends PApplet {
 	public static final Path SHADER_PATH = Path.of("./src/main/resources/shader.frag");
@@ -203,6 +207,40 @@ public class Main extends PApplet {
 	}
 
 	@Override
+	protected PSurface initSurface() {
+		g = createPrimaryGraphics();
+
+		surface = new PSurfaceJOGL(g) {
+			@Override
+			protected void initGL() {
+				super.initGL();
+
+				GLCapabilities caps = new GLCapabilities(PSurfaceJOGL.profile);
+
+				caps.setAlphaBits(8);
+				caps.setDepthBits(PGL.REQUESTED_DEPTH_BITS);
+				caps.setStencilBits(PGL.REQUESTED_STENCIL_BITS);
+				caps.setSampleBuffers(true);
+				caps.setNumSamples(PGL.smoothToSamples(graphics.smooth));
+
+				caps.setBackgroundOpaque(false);
+				caps.setOnscreen(true);
+
+				pgl.setCaps(caps);
+			}
+		};
+
+		if (g.displayable()) {
+			surface.initFrame(this);
+			surface.setTitle(getClass().getSimpleName());
+		} else {
+			surface.initOffscreen(this);
+		}
+
+		return surface;
+	}
+
+	@Override
 	public void settings() {
 		size(originalWidth, originalHeight, P2D);
 		pixelDensity(1);
@@ -222,9 +260,6 @@ public class Main extends PApplet {
 		current = createGraphics(width, height, P2D);
 		previous = createGraphics(width, height, P2D);
 		original = createGraphics(width, height, P2D);
-
-		previous.beginDraw();
-		previous.endDraw();
 	}
 
 	boolean firstFrame = true;
@@ -259,7 +294,9 @@ public class Main extends PApplet {
 			return s;
 		});
 
+		background(0, 0);
 		current.beginDraw();
+		current.clear();
 		current.shader(shader1);
 
 		current.rect(0, 0, current.width, current.height);
